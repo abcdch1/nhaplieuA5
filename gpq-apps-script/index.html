@@ -101,6 +101,49 @@ input[type=text].odd{border-color:var(--warn);box-shadow:0 0 0 1px var(--warn)}
   <div id="historyContent"></div>
 </dialog>
 <div id="toast"></div>
+<script>
+// Hiện lỗi JavaScript ngay trên trang (kể cả lỗi cú pháp ở các đoạn mã phía sau) để dễ chẩn đoán.
+window.addEventListener('error',function(e){
+  var box=document.getElementById('warn');if(!box)return;
+  box.hidden=false;
+  box.innerHTML='<strong>Lỗi JavaScript – hãy chụp màn hình gửi người hỗ trợ:</strong><br>';
+  var info=document.createElement('div');info.style.whiteSpace='pre-wrap';info.style.fontSize='12px';
+  info.textContent=(e.message||'')+' (dòng '+(e.lineno||'?')+', cột '+(e.colno||'?')+')';
+  box.appendChild(info);
+  // Lỗi cú pháp: tìm đoạn <script> hỏng, báo độ dài, phần cuối và ký tự lạ để biết bị cắt cụt hay biến dạng.
+  if(!/Syntax|token/i.test(e.message||''))return;
+  setTimeout(function(){
+    var out=[],scripts=document.getElementsByTagName('script');
+    for(var i=0;i<scripts.length;i++){
+      var t=scripts[i].text||'';if(t.length<200)continue;
+      try{new Function(t)}catch(err){
+        out.push('Đoạn mã #'+i+': '+t.length+' ký tự; lỗi: '+err.message);
+        out.push('Phần cuối: …'+JSON.stringify(t.slice(-80)));
+        var odd=[];
+        for(var j=0;j<t.length&&odd.length<5;j++){var c=t.charCodeAt(j);if((c<32&&c!==9&&c!==10&&c!==13)||c===0xFFFD||c===0x2028||c===0x2029)odd.push('U+'+c.toString(16)+' tại '+j+': '+JSON.stringify(t.slice(Math.max(0,j-40),j+20)))}
+        out.push(odd.length?'Ký tự lạ: '+odd.join(' | '):'Không có ký tự lạ.');
+        out.push('Số dòng: '+t.split('\n').length);
+        // Chạy lại đoạn mã trong thẻ script mới để trình duyệt báo đúng số dòng lỗi bên trong đoạn mã.
+        if(!window.__gpqProbe){
+          window.__gpqProbe=1;
+          var lines=t.split('\n'),probe=function(ev){
+            if(ev.filename&&ev.filename.indexOf('blob:')!==0&&ev.lineno>lines.length)return;
+            window.removeEventListener('error',probe,true);
+            var n=ev.lineno||0,ctx=[];
+            for(var k=Math.max(1,n-2);k<=Math.min(lines.length,n+2);k++)ctx.push((k===n?'>> ':'   ')+k+': '+lines[k-1].slice(0,220));
+            var d2=document.createElement('div');d2.style.whiteSpace='pre-wrap';d2.style.fontSize='12px';d2.style.marginTop='6px';
+            d2.textContent='Vị trí lỗi trong đoạn mã: dòng '+n+', cột '+(ev.colno||'?')+'\n'+ctx.join('\n');
+            box.appendChild(d2);ev.stopImmediatePropagation();
+          };
+          window.addEventListener('error',probe,true);
+          var s2=document.createElement('script');s2.text=t;document.body.appendChild(s2);
+        }
+      }
+    }
+    if(out.length){var d=document.createElement('div');d.style.whiteSpace='pre-wrap';d.style.fontSize='12px';d.style.marginTop='6px';d.textContent=out.join('\n');box.appendChild(d)}
+  },0);
+});
+</script>
 
 <script>/*!
 
@@ -135,6 +178,8 @@ const NUM_HINT={'4_0':'Chiều cao tính bằng mét (vd 1.65), không phải cm
 const DRAFT_KEY='gpq_draft_v2';
 const BUTTONS=['bEdit','bSave','bCancel','bHistory','bWord','bAll','bExport','bNew','bDel','bBak','bImport'];
 const $=s=>document.querySelector(s);
+// Không viết dấu nháy trong regex: bộ xử lý của Apps Script hiểu nhầm là mở chuỗi.
+const ESC_RE=new RegExp('[&<>"]','g');
 let cases=[],cur=0,editing=false,formBase=null,draftTimer=0;
 
 function callServer(method,...args){
@@ -236,7 +281,7 @@ function isExcl(f){
   const o=f.groups.flatMap(g=>g.opts);
   return o.length===2&&o[0]==='Có'&&o[1]==='Không';
 }
-function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function esc(s){return String(s??'').replace(ESC_RE,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 
 /* ---------- Bản nháp tự động (chỉ trong trình duyệt này, xóa khi Lưu/Hủy) ---------- */
 function readDraft(){try{return JSON.parse(localStorage.getItem(DRAFT_KEY)||'null')}catch(e){return null}}
@@ -365,7 +410,7 @@ function collect(){
 function currentData(){return editing?collect():cases[cur]}
 
 /* ---------- Xuất Word ---------- */
-const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const W='http:/'+'/schemas.openxmlformats.org/wordprocessingml/2006/main'; // tách dấu gạch chéo để Apps Script không coi phần sau là chú thích
 const kids=(el,n)=>[...el.childNodes].filter(x=>x.nodeType===1&&x.localName===n);
 const runText=r=>kids(r,'t').map(t=>t.textContent).join('');
 function setRun(r,txt){
@@ -477,14 +522,20 @@ function analysisColumns(list){
   return cols;
 }
 function colName(n){let s='';for(n++;n;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s}
-function xmlEsc(s){return String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+// Bỏ ký tự điều khiển (trừ tab/xuống dòng) mà XML không cho phép. Lọc theo mã ký tự thay vì
+// regex chứa ký tự thoát unicode, vì HtmlService có thể biến chúng thành ký tự thật.
+function xmlEsc(s){
+  let t='';
+  for(const ch of String(s)){const code=ch.charCodeAt(0);if(code<32&&code!==9&&code!==10&&code!==13)continue;t+=ch}
+  return t.replace(ESC_RE,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+}
 function xlsxCell(ref,v){
   if(v===''||v===null||v===undefined)return '';
   if(typeof v==='number'&&Number.isFinite(v))return `<c r="${ref}"><v>${v}</v></c>`;
   return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(String(v).slice(0,32767))}</t></is></c>`;
 }
 function buildXlsx(rows){
-  const NS='http://schemas.openxmlformats.org';
+  const NS='http:/'+'/schemas.openxmlformats.org';
   const head='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
   const data=rows.map((r,i)=>`<row r="${i+1}">${r.map((v,j)=>xlsxCell(colName(j)+(i+1),v)).join('')}</row>`).join('');
   const zip=new JSZip();
