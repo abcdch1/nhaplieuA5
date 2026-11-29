@@ -15,6 +15,13 @@ function getCurrentUser() {
   return getUserEmail_();
 }
 
+function initializeSheet() {
+  const user = getUserEmail_();
+  getSheet_(DATA_TAB, DATA_HEADERS);
+  getSheet_(HISTORY_TAB, HISTORY_HEADERS);
+  return 'Đã khởi tạo Google Sheet cho ' + user;
+}
+
 function listCases() {
   getUserEmail_();
   const sheet = getSheet_(DATA_TAB, DATA_HEADERS);
