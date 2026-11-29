@@ -29,6 +29,10 @@ button.dng{color:var(--dng)}
 .item.act{background:var(--sel);outline:1px solid var(--pri)}
 .item b{display:block}
 .item span{color:var(--mut);font-size:13px}
+.audit{padding:10px 14px;font-size:14px}
+.audit-row{display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:10px;padding:3px 0}
+.audit-row .l{color:var(--mut)}
+@media (max-width:640px){.audit-row{grid-template-columns:1fr}}
 .sec{background:var(--card);border:1px solid var(--line);border-radius:8px;margin-bottom:14px;overflow:hidden}
 .sec h2{margin:0;padding:8px 14px;font-size:14px;background:var(--sel);color:var(--pri2);letter-spacing:.2px}
 .row{display:grid;grid-template-columns:260px 1fr;gap:10px;padding:7px 14px;border-top:1px solid var(--line);align-items:center}
@@ -256,10 +260,16 @@ function offerDraft(){
   cur=i;setEditing(true);renderList();renderForm(d.data);
 }
 
+// Ô thông tin nhập/sửa của ca đang mở (hiển thị dưới phần Ghi chú nhập liệu).
+function auditBox(c){
+  if(!c.id)return '<div class="audit">Ca này chưa được lưu lên Google Sheet.</div>';
+  const row=(label,who,when)=>`<div class="audit-row"><span class="l">${label}</span><span>${esc(who||'—')}</span><span>${esc(formatTime(when))}</span></div>`;
+  return `<div class="audit">${row('Người nhập',c.createdBy,c.createdAt)}${row('Người sửa cuối',c.updatedBy,c.updatedAt)}<div class="audit-row"><span class="l">Số lần lưu</span><span>${esc(c.version||'—')}</span><span></span></div><div class="hint" style="padding:6px 0 0">Xem chi tiết từng thay đổi ở nút "Nhật ký".</div></div>`;
+}
 function renderList(){
   $('#list').innerHTML=cases.map((c,i)=>{
     const stt=c.stt!==''&&c.stt!=null?` · STT ${esc(c.stt)}`:'';
-    return `<div class="item ${i===cur?'act':''}" data-i="${i}"><b>${esc(codeOf(c)||'(chưa có mã)')}</b><span>${esc(c.f['1_0']||'—')}${stt}</span><span>Nhập: ${esc(c.createdBy||'chưa lưu')} · ${esc(formatTime(c.createdAt))}</span><span>Sửa: ${esc(c.updatedBy||'—')} · ${esc(formatTime(c.updatedAt))}</span></div>`;
+    return `<div class="item ${i===cur?'act':''}" data-i="${i}"><b>${esc(codeOf(c)||'(chưa có mã)')}</b><span>${esc(c.f['1_0']||'—')}${stt}</span></div>`;
   }).join('');
   document.querySelectorAll('.item').forEach(e=>e.onclick=()=>{
     let target=+e.dataset.i;
@@ -315,6 +325,7 @@ function renderForm(src=cases[cur]){
     h+='</section>';
   }
   h+=`<section class="sec"><h2>Ghi chú nhập liệu (không xuất ra Word)</h2><div style="padding:10px 14px"><textarea data-note="1">${esc(c.note||'')}</textarea></div><div class="hint">Nguyên tắc: chỉ điền khi hồ sơ ghi rõ; mục không ghi để trống (không tick "Không"). Ô chọn Có/Không có thể bỏ chọn cả hai. Ô số liệu viền đỏ: không phải số; viền cam: giá trị bất thường, cần kiểm tra lại.</div></section>`;
+  h+=`<section class="sec"><h2>Thông tin nhập / sửa</h2>${auditBox(cases[cur])}</section>`;
   $('#form').innerHTML=h;
   $('#form').querySelectorAll('input[data-num]').forEach(markField);
   $('#form').querySelectorAll('input[type=checkbox]').forEach(cb=>cb.addEventListener('change',()=>{
